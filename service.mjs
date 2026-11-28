@@ -69,29 +69,28 @@ export async function openSettlement(dataDir,VERSION,safeStorage) {
 
       lastCheck = result.dto;
       notice = '';
-      if (!withSettlement || mode !== 'auto' || saved.pending) return;
-      if (!result.context.signingKey) {
-        mode = 'paused';
-        issue = 'Automation paused. The signing wallet is no longer authorized for this profile.';
+      if (saved.pending) return;
+      const auto=withSettlement && mode==='auto';
+      if (auto && !result.context.signingKey) {
+        mode='paused';
+        issue='Automation paused. The signing wallet is no longer authorized for this profile.';
         return;
       }
-      const ready = result.rows.filter(row=>row.status === 'Ready')
-        .sort((a,b)=> a.credit === b.credit ? a.id.localeCompare(b.id) : a.credit > b.credit ? -1 : 1);
-      for (const row of ready) {
-        if (mode !== 'auto') return;
-        notice = 'Rechecking settlement…';
-        const prepared = await chain.prepareSettlement(profile,row,saved.minXp);
-        if (!prepared || mode !== 'auto') continue;
-        const pending = {profile,stake:row.id,location:row.location,signature:prepared.signature,expiry:prepared.expiry.toString()};
-        // Save the signature before broadcast so a restart or lost RPC response cannot duplicate it.
-        await save({...saved,pending});
-        if (mode === 'auto') {
-          await chain.submit(prepared);
-          notice = 'Settlement submitted. Waiting for confirmation.';
-        } else {
-          await save({...saved,pending:null});
-        }
-        break;
+      notice='Checking combined settlement payouts…';
+      const plan=await chain.previewBatch(result,saved.minXp,auto);
+      lastCheck.batch=plan?.stakes ?? [];
+      if (!plan || !auto || mode!=='auto') return;
+      const prepared=await chain.signBatch(plan);
+      if (mode!=='auto') return;
+      const pending={profile,stakes:plan.stakes.map(({id,location})=>({id,location})),
+        signature:prepared.signature,expiry:prepared.expiry.toString()};
+      // Persist one signature for the entire batch before broadcast, including across restarts.
+      await save({...saved,pending});
+      if (mode==='auto') {
+        await chain.submit(prepared);
+        notice='Settlement submitted. Waiting for confirmation.';
+      } else {
+        await save({...saved,pending:null});
       }
     } catch (error) {
       issue = saved.pending ? 'The submission response was unavailable. Checking the transaction signature before any further settlement.' : error.message;
@@ -112,7 +111,7 @@ export async function openSettlement(dataDir,VERSION,safeStorage) {
       if (!result) return;
       const text = result.kind === 'confirmed' ? (result.credit === null ? 'Settlement confirmed' : `${result.credit} Building XP settled`)
         : result.kind === 'expired' ? 'Settlement expired' : 'Settlement failed';
-      await save({...saved,pending:null,history:activity(text,{...pending,kind:result.kind})});
+      await save({...saved,pending:null,history:activity(text,{...pending,credits:result.credits,kind:result.kind})});
       notice='';
       issue=result.kind === 'confirmed' ? '' : text;
       nextCheck=0;
@@ -191,6 +190,7 @@ export async function openSettlement(dataDir,VERSION,safeStorage) {
       try {
         await save({...saved,minXp,interval});
         nextCheck=0;
+        if (lastCheck) delete lastCheck.batch;
         if (lastCheck) for (const row of lastCheck.rows) {
           if (row.status==='Ready' || row.status==='Below minimum') row.status=BigInt(row.credit)>=BigInt(minXp) ? 'Ready' : 'Below minimum';
         }

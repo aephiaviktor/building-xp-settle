@@ -1,6 +1,6 @@
 import {
   address, appendTransactionMessageInstructions, compileTransaction,
-  createNoopSigner,
+  createNoopSigner, getTransactionMessageSize, TRANSACTION_SIZE_LIMIT,
   createSolanaRpcFromTransport,
   createDefaultRpcTransport, createTransactionMessage, getAddressEncoder,
   getBase58Decoder, getBase64EncodedWireTransaction, getProgramDerivedAddress,
@@ -51,11 +51,9 @@ export function expectedXp({work,through,nanoSixthsPerSecond}, now) {
   return (accrued + WORK_PER_XP - 1n) / WORK_PER_XP;
 }
 
-export function settlementStatus({estimate,credit,minXp,activeAfter}) {
+export function settlementStatus({credit,minXp,activeAfter}) {
   if (!activeAfter) return 'Structure changes state';
   if (credit === 0n) return 'No XP credited';
-  if (estimate === null) return 'Accrual unavailable';
-  if (credit < estimate) return 'Partial or rounded';
   if (credit < minXp) return 'Below minimum';
   return 'Ready';
 }
@@ -92,15 +90,47 @@ function returnedXp(data) {
   return buffer.readBigUInt64LE();
 }
 
-export function settlementMessage(instruction, signer, lifetime) {
+export function settlementMessage(instructions, signer, lifetime) {
+  const list=Array.isArray(instructions) ? instructions : [instructions];
   const amount = Buffer.alloc(5);
   amount[0] = 2;
-  amount.writeUInt32LE(400_000,1);
+  amount.writeUInt32LE(Math.min(1_400_000,list.length*400_000),1);
   return appendTransactionMessageInstructions([
     {programAddress:COMPUTE_BUDGET,data:amount},
-    instruction,
+    ...list,
   ],setTransactionMessageLifetimeUsingBlockhash(lifetime,
     setTransactionMessageFeePayerSigner(signer,createTransactionMessage({version:0}))));
+}
+
+// Each top-level settlement returns its own little-endian u64. Transaction returnData
+// only contains the last instruction's return value.
+export function settlementCredits(logs,count) {
+  const prefix='Program return: '+SAGE_PROGRAM_ADDRESS+' ';
+  const credits=[];
+  for (const line of logs ?? []) {
+    if (!line.startsWith(prefix)) continue;
+    const encoded=line.slice(prefix.length);
+    const value=Buffer.from(encoded,'base64');
+    if (value.length!==8 || value.toString('base64')!==encoded) return null;
+    credits.push(value.readBigUInt64LE());
+  }
+  return credits.length===count ? credits : null;
+}
+
+export async function planSettlementBatch(candidates,fits,simulate) {
+  let remaining=[...candidates];
+  while (remaining.length) {
+    const batch=[];
+    for (const candidate of remaining) {
+      if (fits([...batch,candidate])) batch.push(candidate);
+    }
+    if (!batch.length) return null;
+    const result=await simulate(batch);
+    if (result.plan) return result.plan;
+    if (!result.exclude || !batch.includes(result.exclude)) return null;
+    remaining=remaining.filter(candidate=>candidate!==result.exclude);
+  }
+  return null;
 }
 
 function decodeStructure(data) {
@@ -226,7 +256,7 @@ export function createChain(signer, role='delegate') {
 
   async function check(input, minXp) {
     const context = await getContext(input);
-    const [structures,key] = await Promise.all([listStructures(context),previewSigner(context)]);
+    const [structures,key] = await Promise.all([listStructures(context),context.signingKey ?? previewSigner(context)]);
     const locate = await locations(structures,context.slot);
     const rows = structures.map(({id,stake})=>({
       id,stake,...locate(stake.celestialBodyId),state:stake.state.__kind,
@@ -249,7 +279,7 @@ export function createChain(signer, role='delegate') {
         }
         try {
           const result=await preview(context,row,key,BigInt(minXp));
-          Object.assign(row,{estimate:result.estimate,credit:result.credit,rent:result.rent,status:result.status});
+          Object.assign(row,{instruction:result.instruction,estimate:result.estimate,credit:result.credit,rent:result.rent,status:result.status});
         } catch (error) {
           row.status='Preview unavailable';
           row.detail=error.message;
@@ -259,26 +289,56 @@ export function createChain(signer, role='delegate') {
     const dto = {
       profile:context.profileAddress, xp:context.xp, level:context.level,
       sharedXP:context.allowances?.sharedMilli ?? null, checkedAt:Number(context.now)*1000,
-      signerReady:Boolean(context.signingKey), rows:rows.map(({stake,system,...row})=>row),
+      signerReady:Boolean(context.signingKey), rows:rows.map(({stake,system,instruction,...row})=>row),
     };
-    return {dto,context,rows};
+    return {dto,context,rows,key};
   }
 
-  async function prepareSettlement(input, row, minimum) {
-    const context = await getContext(input);
-    if (!context.signingKey || !context.allowances) throw new Error('Settlement requires an authorized wallet and an XP budget on the selected profile.');
-    const {value:raw} = await rpc.getAccountInfo(row.id,{...ACCOUNT_CONFIG,minContextSlot:context.slot}).send();
-    const stake = decodeStructure(raw);
-    if (stake.owner !== input || stake.gameId !== GAME || stake.state.__kind !== 'Active' || stake.celestialBodyId !== row.stake.celestialBodyId) return null;
-    const result = await preview(context,{...row,stake},context.signingKey,BigInt(minimum));
-    if (result.status !== 'Ready' || result.fee === null || result.fee > MAX_FEE || result.rent < 0n ||
-        result.simulatedXp - context.xp !== result.credit) return null;
+  async function previewBatch(checked,minimum,requireSigner=false) {
+    const candidates=checked.rows.filter(row=>row.status==='Ready')
+      .sort((a,b)=>a.credit===b.credit ? a.id.localeCompare(b.id) : a.credit<b.credit ? -1 : 1);
+    if (!candidates.length) return null;
+    const context=await getContext(checked.context.profileAddress,checked.context.slot);
+    const key=context.eligible.find(k=>k.key===checked.key.key && k.index===checked.key.index);
+    if (!key || !context.allowances || (requireSigner && context.signingKey?.index!==key.index)) return null;
+    const payer=signer?.address===key.key ? signer : createNoopSigner(key.key);
+    const latest=await rpc.getLatestBlockhash({commitment:'confirmed',minContextSlot:context.slot}).send();
+    const messageFor=batch=>settlementMessage(batch.map(row=>row.instruction),payer,latest.value);
+    return planSettlementBatch(candidates,batch=>getTransactionMessageSize(messageFor(batch))<=TRANSACTION_SIZE_LIMIT,async batch=>{
+      const message=messageFor(batch);
+      const wire=getBase64EncodedWireTransaction(compileTransaction(message));
+      const {context:sim,value}=await rpc.simulateTransaction(wire,{
+        ...ACCOUNT_CONFIG,sigVerify:false,minContextSlot:latest.context.slot,
+        accounts:{encoding:'base64',addresses:[context.character,...batch.map(row=>row.id)]},
+      }).send();
+      if (value.err) {
+        // The compute-budget instruction is first. A smaller batch is simulated again.
+        const index=value.err.InstructionError?.[0];
+        if (index==null || Number(index)<1 || Number(index)>batch.length) throw new Error(simulationMessage(value));
+        return {exclude:batch[Number(index)-1]};
+      }
+      const credits=settlementCredits(value.logs,batch.length);
+      if (!credits || value.fee==null || value.fee>MAX_FEE) return {};
+      const total=credits.reduce((a,b)=>a+b,0n);
+      const after=readOwned(value.accounts?.[0],SAGE_PROGRAM_ADDRESS,getCharacterDecoder,'Simulated character');
+      if (after.xpInfo.building.earned-context.xp!==total) return {};
+      for (const [i,row] of batch.entries()) {
+        const stake=decodeStructure(value.accounts?.[i+1]);
+        if (credits[i]<=0n || credits[i]<BigInt(minimum) || stake.state.__kind!=='Active' ||
+            stake.owner!==context.profileAddress || stake.gameId!==GAME ||
+            stake.celestialBodyId!==row.stake.celestialBodyId || stake.rentBalance>row.stake.rentBalance) {
+          return {exclude:row};
+        }
+      }
+      return {plan:{message,slot:sim.slot,expiry:latest.value.lastValidBlockHeight,
+        stakes:batch.map((row,i)=>({id:row.id,location:row.location,credit:credits[i]})),credit:total}};
+    });
+  }
 
-    const tx = await signTransactionMessageWithSigners(settlementMessage(result.instruction,signer,result.lifetime));
-    return {
-      signature:getSignatureFromTransaction(tx),wire:getBase64EncodedWireTransaction(tx),
-      expiry:result.lifetime.lastValidBlockHeight,slot:result.simulationSlot,credit:result.credit,
-    };
+  async function signBatch(plan) {
+    if (!signer || plan.message.feePayer.address!==signer.address) throw new Error('The settlement wallet changed.');
+    const tx=await signTransactionMessageWithSigners(plan.message);
+    return {signature:getSignatureFromTransaction(tx),wire:getBase64EncodedWireTransaction(tx),slot:plan.slot,expiry:plan.expiry};
   }
 
   function submit(prepared) {
@@ -288,12 +348,16 @@ export function createChain(signer, role='delegate') {
     }).send();
   }
 
-  async function receipt({signature,expiry}) {
+  async function receipt({signature,expiry,stakes}) {
     const {value:[status]} = await rpc.getSignatureStatuses([signature],{searchTransactionHistory:true}).send();
     if (status?.confirmationStatus === 'confirmed' || status?.confirmationStatus === 'finalized') {
       if (status.err) return {kind:'failed'};
       const tx = await rpc.getTransaction(signature,{commitment:'confirmed',maxSupportedTransactionVersion:0,encoding:'json'}).send();
       if (!tx?.meta) return null;
+      if (stakes?.length) {
+        const credits=settlementCredits(tx.meta.logMessages,stakes.length);
+        return {kind:'confirmed',credits,credit:credits?.reduce((a,b)=>a+b,0n) ?? null};
+      }
       let credit = null;
       try { credit = returnedXp(tx.meta.returnData); } catch {}
       return {kind:'confirmed',credit};
@@ -302,5 +366,5 @@ export function createChain(signer, role='delegate') {
     return !status && height > BigInt(expiry) ? {kind:'expired'} : null;
   }
 
-  return {check,prepareSettlement,submit,receipt};
+  return {check,previewBatch,signBatch,submit,receipt};
 }

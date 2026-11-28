@@ -49,7 +49,7 @@ function empty(body,message,cols) {
 }
 
 function updateRows(check) {
-  const key=JSON.stringify([check?.profile,check?.rows]);
+  const key=JSON.stringify([check?.profile,check?.rows,check?.batch]);
   if (key===lastTable) return;
   lastTable=key;
   const body=get('stakes');
@@ -67,7 +67,10 @@ function updateRows(check) {
     cell(row,stake.systemName || '—');
     cell(row,format(stake.estimate),'num');
     cell(row,format(stake.credit),'num');
-    const status=cell(row,stake.status,stake.status==='Ready'?'status-ready':stake.credit===null?'':'status-hold');
+    const selected=check.batch?.find(item=>item.id===stake.id);
+    const label=selected ? `In batch · ${format(selected.credit)} XP`
+      : check.batch && stake.status==='Ready' ? 'Waiting for next batch' : stake.status;
+    const status=cell(row,label,selected?'status-ready':stake.credit===null?'':'status-hold');
     if (stake.detail) {
       status.title=stake.detail;
       const detail=document.createElement('small');
@@ -91,7 +94,9 @@ function updateHistory(history) {
   for (const item of history) {
     const row=body.insertRow();
     cell(row,date.format(item.at));
-    cell(row,item.location || short(item.stake));
+    const names=item.stakes?.map((stake,i)=>item.credits?.[i]!=null
+      ? `${stake.location} (${format(item.credits[i])} XP)` : stake.location);
+    cell(row,names?.join(', ') || item.location || short(item.stake));
     cell(row,item.text,item.kind==='confirmed'?'status-ready':'status-hold');
     cell(row,explorer('tx',item.signature,short(item.signature)));
   }

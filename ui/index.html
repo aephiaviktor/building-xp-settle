@@ -58,7 +58,7 @@
                 <tbody id="stakes"><tr><td colspan="5" class="empty">No profile checked.</td></tr></tbody>
               </table>
             </div>
-            <div class="table-note" id="table-note" hidden>Each stake is simulated independently against the same shared XP budget.</div>
+            <div class="table-note" id="table-note" hidden>The XP column previews each stake alone. In batch shows its payout when the selected stakes share the budget.</div>
           </section>
         </section>
         <section id="activity" class="view" aria-label="Activity" hidden>
@@ -90,7 +90,7 @@
             <div class="actions"><button id="save-key" class="primary" type="submit">Save key</button><button id="forget-key" type="button" hidden>Remove saved key</button></div>
           </form>
           <form class="panel settings" id="settings-form">
-            <div><h3>Settlement rules</h3><p>Auto Settle requires a full preview and at least the minimum credit. It checks again before sending.</p></div>
+            <div><h3>Settlement rules</h3><p>Each stake must earn at least the minimum XP in the combined simulation. Partial payouts qualify.</p></div>
             <div class="setting-fields">
               <div class="field"><label for="min-xp">Minimum XP per settlement</label><input id="min-xp" type="number" min="1" max="100000000" required></div>
               <div class="field"><label for="interval">Check interval (seconds)</label><input id="interval" type="number" min="15" max="86400" required></div>
@@ -111,7 +111,7 @@
   </dialog>
   <dialog id="confirm-auto">
     <h3>Enable Auto Settle</h3>
-    <p>The app will submit eligible Claim Stake settlements using the wallet shown below. Each settlement can use shared XP budget, prepaid stake rent, and a network fee.</p>
+    <p>The app will submit eligible Claim Stake settlements using the wallet shown below. Partial payouts can consume unpaid accrual. Each batch uses shared XP budget, prepaid stake rent and a network fee.</p>
     <p id="confirm-wallet" class="mono"></p>
     <div class="actions">
       <button type="button" id="cancel-auto">Cancel</button>
