@@ -1,4 +1,4 @@
-import {app,BrowserWindow,ipcMain,safeStorage,shell,session,Menu} from 'electron';
+import {app,BrowserWindow,dialog,ipcMain,safeStorage,shell,session,Menu} from 'electron';
 import {dirname,join} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {homedir} from 'node:os';
@@ -8,10 +8,7 @@ const root=dirname(fileURLToPath(import.meta.url));
 const page=pathToFileURL(join(root,'ui','index.html')).href;
 let win;
 app.setName('Building XP Settle');
-if (!app.requestSingleInstanceLock()) app.quit();
-else {
-  app.on('second-instance',()=>{ if (win?.isMinimized()) win.restore(); win?.focus(); });
-  await app.whenReady();
+async function openWindow() {
   const service=await openSettlement(join(process.env.LOCALAPPDATA ?? join(homedir(),'.local','share'),'Building XP Settle'),app.getVersion(),safeStorage);
   Menu.setApplicationMenu(null);
   win=new BrowserWindow({width:1150,height:780,minWidth:680,minHeight:500,backgroundColor:'#0b1820',
@@ -33,5 +30,14 @@ else {
     } catch (error) { return {error:error.message}; }
   });
   await win.loadFile(join(root,'ui','index.html'));
+}
+
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance',()=>{ if (win?.isMinimized()) win.restore(); win?.focus(); });
   app.on('window-all-closed',()=>app.quit());
+  app.whenReady().then(openWindow).catch(()=>{
+    dialog.showErrorBox('Building XP Settle','The desktop app could not open. Check that your local settings folder is accessible.');
+    app.quit();
+  });
 }
