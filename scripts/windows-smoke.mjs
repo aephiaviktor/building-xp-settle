@@ -4,6 +4,7 @@ import {generateKeyPairSync} from 'node:crypto';
 import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
+import {setTimeout as delay} from 'node:timers/promises';
 import {_electron} from 'playwright-core';
 import {getBase58Decoder} from '@solana/kit';
 
@@ -40,7 +41,9 @@ try {
   assert.equal(JSON.parse(await readFile(settings,'utf8')).encryptedKey,null);
   await page.locator('#profile').fill(address);
   await page.locator('#check').click();
-  await page.waitForFunction(async expected=>(await window.xp.state()).state.profile===expected,address);
+  const deadline=Date.now()+15000;
+  while (JSON.parse(await readFile(settings,'utf8')).profile!==address && Date.now()<deadline) await delay(100);
+  assert.equal((await page.evaluate(()=>window.xp.state())).state.profile,address);
   assert.equal(JSON.parse(await readFile(settings,'utf8')).profile,address);
   console.log('Installed Electron app passed Settings entry, encrypted key restore, removal, and profile persistence.');
 } finally {
