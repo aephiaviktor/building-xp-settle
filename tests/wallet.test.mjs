@@ -4,19 +4,27 @@ import {PLAYER_PROFILE_PROGRAM_ADDRESS} from '@staratlas/dev-player-profile';
 import {SAGE_FLAGS,SAGE_PROGRAM_ADDRESS} from '@staratlas/dev-sage';
 import {chooseKeys} from '../chain.mjs';
 import {generateKeyPairSync} from 'node:crypto';
-import {signerFromSecret,protectKey} from '../wallet.mjs';
+import {getBase58Decoder} from '@solana/kit';
+import {signerFromSecret,protectKey,restoreKey} from '../wallet.mjs';
 
-test('bracketed keys must contain 64 matching keypair bytes',async()=>{
+test('Settings accepts exactly 32 private bytes and derives the correct public address',async()=>{
   const key=generateKeyPairSync('ed25519').privateKey.export({format:'jwk'});
-  const bytes=[...Buffer.from(key.d,'base64url'),...Buffer.from(key.x,'base64url')];
+  const bytes=[...Buffer.from(key.d,'base64url')];
+  const publicKey=Buffer.from(key.x,'base64url');
   const raw=JSON.stringify(bytes);
-  assert.ok((await signerFromSecret(raw)).address);
+  const signer=await signerFromSecret(raw);
+  assert.equal(signer.address,getBase58Decoder().decode(publicKey));
   await assert.rejects(protectKey(raw,{isAsyncEncryptionAvailable:async()=>false}),/storage is unavailable/);
-  bytes[63]^=1;
-  await assert.rejects(signerFromSecret(JSON.stringify(bytes)),/do not match/);
-  for (const bad of ['recovery words','[1,2]',JSON.stringify(Array(64).fill(256))]) {
-    await assert.rejects(signerFromSecret(bad),/JSON array of 64 bytes/);
+  for (const bad of ['recovery words','[1,2]',JSON.stringify([...bytes,...publicKey]),
+      ...[-1,256,1.5,'1',null].map(n=>JSON.stringify([...bytes.slice(1),n]))]) {
+    await assert.rejects(signerFromSecret(bad),/JSON array of 32 bytes/);
   }
+});
+
+test('restore rejects a damaged legacy record before rewriting it',async()=>{
+  const storage={isAsyncEncryptionAvailable:async()=>true,getSelectedStorageBackend:()=>'gnome_libsecret',
+    decryptStringAsync:async()=>({result:JSON.stringify(Array(64).fill(0)),shouldReEncrypt:false})};
+  await assert.rejects(restoreKey('',storage),/mismatched public address/);
 });
 
 test('owner signing requires an unexpired matching authority and retains its on-chain key index',()=>{

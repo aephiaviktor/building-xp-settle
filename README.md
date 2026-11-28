@@ -7,7 +7,7 @@ A Windows desktop app for settling Building XP on Star Atlas C4 PTR Claim Stakes
 Download **Building-XP-Settle-Setup.exe** from [the latest GitHub release](https://github.com/aephiaviktor/building-xp-settle/releases/latest). Version 0.2.1 users can also choose **Update** to start Windows Setup. Close any older running instance before launching the desktop app.
 
 1. Open **Settings**, enter your public **C4 Player Profile** and select **Save & check profile**.
-2. For Auto Settle, enter your Solana **secret key** as a bracketed JSON array of 64 bytes and select **Save key**. Only the public address appears after saving. Electron safeStorage encrypts the key for the local OS account. **Remove saved key** clears the saved credential.
+2. For Auto Settle, enter your Solana **secret key** as a bracketed JSON array of 32 bytes and select **Save key**. Only the public address appears after saving. Electron safeStorage encrypts the key for the local OS account. **Remove saved key** clears the saved credential.
 3. Open **Claim Stakes**. Use **Start dry run** to preview settlements, or **Enable Auto Settle** after the app verifies your wallet's authority. Auto Settle starts paused each time the app opens.
 
 Main wallets and delegates with the SAGE Manage Claim Stake permission are supported. Dry runs require only the player profile. The Windows app retains the previous version's profile, rules, activity and pending transaction in the same settings directory.

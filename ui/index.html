@@ -84,8 +84,8 @@
             <div><h3>Signing wallet</h3><p id="wallet-status"></p></div>
             <div id="wallet-address" class="mono" hidden></div>
             <div class="field"><label for="secret-key">Solana secret key</label>
-              <input id="secret-key" type="password" autocomplete="off" spellcheck="false" maxlength="2048" required placeholder="[12, 34, …] · 64 bytes">
-              <small>Paste the bracketed 64-byte array. Electron encrypts it on this device.</small>
+              <input id="secret-key" type="password" autocomplete="off" spellcheck="false" maxlength="2048" required placeholder="[12, 34, …] · 32 bytes">
+              <small>Paste the bracketed 32-byte array. Electron encrypts it on this device.</small>
             </div>
             <div class="actions"><button id="save-key" class="primary" type="submit">Save key</button><button id="forget-key" type="button" hidden>Remove saved key</button></div>
           </form>
