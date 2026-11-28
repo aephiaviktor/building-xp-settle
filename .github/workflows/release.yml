@@ -2,7 +2,7 @@ name: Publish Building XP Settle
 on:
   push:
     branches: [main]
-    paths: [package.json]
+    paths: [package.json, '.github/workflows/release.yml', scripts/windows-smoke.mjs, scripts/windows.iss]
   workflow_dispatch:
 permissions:
   contents: write
@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   release:
-    runs-on: ubuntu-latest
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,8 +20,21 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
-      - run: python3 scripts/package.py
-      - name: Publish portable app and updater asset
+      - run: npx --no install-electron
+      - name: Build the Windows installer
+        run: |
+          $compiler = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $compiler)) { choco install innosetup --yes --no-progress }
+          $version = node -p "require('./package.json').version"
+          & $compiler "/DVersion=$version" scripts/windows.iss
+      - name: Test the installed app and Windows safeStorage
+        timeout-minutes: 5
+        run: |
+          $proc = Start-Process dist/Building-XP-Settle-Setup.exe -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($proc.ExitCode -ne 0) { throw "Installer failed with exit code $($proc.ExitCode)" }
+          node scripts/windows-smoke.mjs "$env:LOCALAPPDATA\Programs\Building XP Settle\Building XP Settle.exe"
+      - name: Publish the installer and browser migration
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -29,4 +42,4 @@ jobs:
           tag="v$version"
           if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
           title=$(git log -1 --format=%s)
-          gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --generate-notes app.mjs dist/*.zip
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --generate-notes dist/app.mjs dist/Building-XP-Settle-Setup.exe

@@ -2,10 +2,11 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Building XP Settle</title>
-  <link rel="stylesheet" href="/app.css">
-  <script src="/ui.js" defer></script>
+  <link rel="stylesheet" href="./app.css">
+  <script src="./ui.js" defer></script>
 </head>
 <body>
   <div class="shell">
@@ -32,13 +33,6 @@
       <div class="content">
         <div class="status" id="status" role="status" hidden></div>
         <section id="dashboard" class="view" aria-label="Claim Stakes">
-          <form id="profile-form" class="panel profile-panel">
-            <div class="field">
-              <label for="profile">C4 Player Profile</label>
-              <input id="profile" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="44" required placeholder="Enter C4 Player Profile address">
-            </div>
-            <button class="primary" id="check" type="submit">Check profile</button>
-          </form>
           <div class="metrics" aria-label="Building XP summary">
             <section class="metric"><div>Building XP</div><strong id="xp">—</strong><small id="level">Career total</small></section>
             <section class="metric"><div>Estimated unsettled XP</div><strong id="unsettled">—</strong><small>Active Claim Stakes</small></section>
@@ -56,7 +50,7 @@
           <section class="panel table-panel" aria-labelledby="stake-heading">
             <div class="panel-heading">
               <h3 id="stake-heading">Settlement preview</h3>
-              <span id="table-meta">Enter a C4 Player Profile to begin</span>
+              <span id="table-meta">Set your C4 player profile in Settings</span>
             </div>
             <div class="table-scroll">
               <table>
@@ -79,6 +73,22 @@
           </section>
         </section>
         <section id="settings" class="view" aria-label="Settings" hidden>
+          <form id="profile-form" class="panel profile-panel">
+            <div class="field">
+              <label for="profile">C4 Player Profile</label>
+              <input id="profile" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="44" required placeholder="Enter C4 Player Profile address">
+            </div>
+            <button class="primary" id="check" type="submit">Save &amp; check profile</button>
+          </form>
+          <form id="wallet-form" class="panel settings" autocomplete="off">
+            <div><h3>Signing wallet</h3><p id="wallet-status"></p></div>
+            <div id="wallet-address" class="mono" hidden></div>
+            <div class="field"><label for="secret-key">Solana secret key</label>
+              <input id="secret-key" type="password" autocomplete="off" spellcheck="false" maxlength="2048" required placeholder="[12, 34, …] · 64 bytes">
+              <small>Paste the bracketed 64-byte array. Electron encrypts it on this device.</small>
+            </div>
+            <div class="actions"><button id="save-key" class="primary" type="submit">Save key</button><button id="forget-key" type="button" hidden>Remove saved key</button></div>
+          </form>
           <form class="panel settings" id="settings-form">
             <div><h3>Settlement rules</h3><p>Auto Settle requires a full preview and at least the minimum credit. It checks again before sending.</p></div>
             <div class="setting-fields">
@@ -87,11 +97,6 @@
             </div>
             <button class="primary" type="submit" id="save-settings">Save settings</button>
           </form>
-          <section class="panel settings">
-            <div><h3>Signing wallet</h3><p id="wallet-status">Dry runs use your public C4 profile.</p></div>
-            <div id="wallet-address" class="mono" hidden></div>
-            <p>For main wallet signing, open Start Main Wallet.cmd and enter your phrase in the local terminal. Close the launcher to end the signing session.</p>
-          </section>
         </section>
       </div>
     </main>

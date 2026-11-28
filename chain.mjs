@@ -1,6 +1,6 @@
 import {
   address, appendTransactionMessageInstructions, compileTransaction,
-  createKeyPairSignerFromBytes, createNoopSigner,
+  createNoopSigner,
   createSolanaRpcFromTransport,
   createDefaultRpcTransport, createTransactionMessage, getAddressEncoder,
   getBase58Decoder, getBase64EncodedWireTransaction, getProgramDerivedAddress,
@@ -60,19 +60,6 @@ export function settlementStatus({estimate,credit,minXp,activeAfter}) {
   return 'Ready';
 }
 
-export async function signerFromFile(filename, readFile) {
-  if (!filename) return null;
-  const data = JSON.parse(await readFile(filename,'utf8'));
-  if (!Array.isArray(data) || data.length !== 64 || data.some(byte => !Number.isInteger(byte) || byte < 0 || byte > 255)) {
-    throw new Error('The delegate file must be a 64-byte Solana keypair JSON array.');
-  }
-  try {
-    return await createKeyPairSignerFromBytes(Uint8Array.from(data));
-  } finally {
-    data.fill(0);
-  }
-}
-
 export function chooseKeys(profile, now, signer, role='delegate') {
   const entries = profile.profileKeys.map((key, index) => ({
     ...key,index,flags:Buffer.from(key.permissions).readBigUInt64LE()
@@ -84,7 +71,9 @@ export function chooseKeys(profile, now, signer, role='delegate') {
   let signingKey = null;
   if (signer) {
     const matches = key => key.key === signer.address;
-    if (role === 'owner') {
+    if (role === 'profile') {
+      signingKey = eligible.find(matches) ?? null;
+    } else if (role === 'owner') {
       signingKey = eligible.find(key => matches(key) && isOwner(key)) ?? null;
     } else if (role === 'delegate' && !entries.some(key => matches(key) && isOwner(key))) {
       signingKey = eligible.find(key => matches(key) && isDelegate(key)) ?? null;

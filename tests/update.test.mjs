@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {mkdtemp,writeFile,readFile,rm} from 'node:fs/promises';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
-import {newer,install,REPO} from '../update.mjs';
+import {newer,latest,downloadInstaller,ASSET,REPO} from '../update.mjs';
 
 test('release order is numeric and excludes prereleases',()=>{
   assert.equal(newer('0.10.0','0.2.1'),true);
@@ -13,24 +13,21 @@ test('release order is numeric and excludes prereleases',()=>{
   assert.throws(()=>newer('0.3.0-rc1','0.2.1'));
 });
 
-test('update replaces only the bundled app after verifying the selected release',async()=>{
+test('installer download verifies the GitHub release digest',async()=>{
   const dir=await mkdtemp(join(tmpdir(),'xp-test-'));
   const tag='v0.2.2', data='release test';
-  const url='https://github.com/'+REPO+'/releases/download/'+tag+'/app.mjs';
+  const url='https://github.com/'+REPO+'/releases/download/'+tag+'/'+ASSET;
   const digest='sha256:'+createHash('sha256').update(data).digest('hex');
-  const release={tag_name:tag,assets:[{name:'app.mjs',browser_download_url:url,digest,size:data.length}]};
+  const release={tag_name:tag,assets:[{name:ASSET,browser_download_url:url,digest,size:data.length}]};
   let content=data;
   const request=async path=>path===url?new Response(content):Response.json(release);
   try {
-    await writeFile(join(dir,'app.mjs'),'original');
-    await writeFile(join(dir,'settings.json'),'user settings');
+    const selected=await latest('0.2.1',request);
+    assert.equal(selected.version,'0.2.2');
     content='changed test';
-    await assert.rejects(install(dir,'0.2.1','0.2.2',request),/checksum/);
-    assert.equal(await readFile(join(dir,'app.mjs'),'utf8'),'original');
+    await assert.rejects(downloadInstaller(selected,dir,request),/checksum/);
     content=data;
-    await assert.rejects(install(dir,'0.2.1','0.2.3',request),/changed/);
-    await install(dir,'0.2.1','0.2.2',request);
-    assert.equal(await readFile(join(dir,'app.mjs'),'utf8'),data);
-    assert.equal(await readFile(join(dir,'settings.json'),'utf8'),'user settings');
+    const file=await downloadInstaller(selected,dir,request);
+    assert.equal(await readFile(file,'utf8'),data);
   } finally {await rm(dir,{recursive:true,force:true});}
 });

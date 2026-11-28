@@ -3,15 +3,20 @@ import {test} from 'node:test';
 import {PLAYER_PROFILE_PROGRAM_ADDRESS} from '@staratlas/dev-player-profile';
 import {SAGE_FLAGS,SAGE_PROGRAM_ADDRESS} from '@staratlas/dev-sage';
 import {chooseKeys} from '../chain.mjs';
-import {signerFromPhrase} from '../wallet.mjs';
+import {generateKeyPairSync} from 'node:crypto';
+import {signerFromSecret,protectKey} from '../wallet.mjs';
 
-// Published BIP39 fixture, never a funded user wallet.
-const fixture='abandon '.repeat(11)+'about';
-
-test('main wallet derives the expected public addresses for two Solana accounts',async()=>{
-  assert.equal((await signerFromPhrase(fixture)).address,'HAgk14JpMQLgt6rVgv7cBQFJWFto5Dqxi472uT3DKpqk');
-  assert.equal((await signerFromPhrase(fixture,"m/44'/501'/1'/0'")).address,'Hh8QwFUA6MtVu1qAoq12ucvFHNwCcVTV7hpWjeY1Hztb');
-  await assert.rejects(signerFromPhrase('abandon '.repeat(12)),/spelling/);
+test('bracketed keys must contain 64 matching keypair bytes',async()=>{
+  const key=generateKeyPairSync('ed25519').privateKey.export({format:'jwk'});
+  const bytes=[...Buffer.from(key.d,'base64url'),...Buffer.from(key.x,'base64url')];
+  const raw=JSON.stringify(bytes);
+  assert.ok((await signerFromSecret(raw)).address);
+  await assert.rejects(protectKey(raw,{isAsyncEncryptionAvailable:async()=>false}),/storage is unavailable/);
+  bytes[63]^=1;
+  await assert.rejects(signerFromSecret(JSON.stringify(bytes)),/do not match/);
+  for (const bad of ['recovery words','[1,2]',JSON.stringify(Array(64).fill(256))]) {
+    await assert.rejects(signerFromSecret(bad),/JSON array of 64 bytes/);
+  }
 });
 
 test('owner signing requires an unexpired matching authority and retains its on-chain key index',()=>{

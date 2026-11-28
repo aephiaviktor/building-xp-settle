@@ -1,43 +1,23 @@
-# Building XP Settle 0.2.1
+# Building XP Settle
 
-A local companion app for SAGE C4 PTR Claim Stakes. Requires Node.js 22 or later.
+A Windows desktop app for settling Building XP on Star Atlas C4 PTR Claim Stakes.
 
-1. Extract the ZIP and double-click **Start.cmd** on Windows. On macOS or Linux, run `node app.mjs --open` from the extracted folder.
-2. Paste the public **C4 Player Profile** address and select **Check profile**.
-3. Use **Start dry run** to keep checking while the app is running. Settings control the check interval and minimum XP per settlement.
+## Install and configure
 
-The table estimates accrued Building XP from the stake's operating state and simulates each stake separately against the current shared allowance. A partial, zero, failed, or uncertain preview waits. The shared XP card shows the last recorded account balance. The simulation accounts for the refill.
+Download **Building-XP-Settle-Setup.exe** from [the latest GitHub release](https://github.com/aephiaviktor/building-xp-settle/releases/latest). Version 0.2.1 users can also choose **Update** to start Windows Setup. Close any older running instance before launching the desktop app.
 
-## Auto Settle
+1. Open **Settings**, enter your public **C4 Player Profile** and select **Save & check profile**.
+2. For Auto Settle, enter your Solana **secret key** as a bracketed JSON array of 64 bytes and select **Save key**. Only the public address appears after saving. Electron safeStorage encrypts the key for the local OS account. **Remove saved key** clears the saved credential.
+3. Open **Claim Stakes**. Use **Start dry run** to preview settlements, or **Enable Auto Settle** after the app verifies your wallet's authority. Auto Settle starts paused each time the app opens.
 
-**Main wallet on C4 PTR:** Close any running copy, then double-click **Start Main Wallet.cmd**. Type your English recovery phrase into the hidden terminal prompt and press Enter. The app keeps the derived signer in memory for this session. Closing the launcher ends the session. It never writes the phrase to settings or sends it to the RPC. A recovery phrase can also control accounts on other networks.
+Main wallets and delegates with the SAGE Manage Claim Stake permission are supported. Dry runs require only the player profile. The Windows app retains the previous version's profile, rules, activity and pending transaction in the same settings directory.
 
-Select **Check profile**. The app verifies the public signing address against an unexpired authority on your selected C4 player profile. Choose **Enable Auto Settle** and check the wallet address in the confirmation. No Lancer wallet or separate permission grant is needed in this mode.
+## Settlement and updates
 
-By default, the launcher uses the first Solana account at `m/44'/501'/0'/0'` and an empty BIP39 passphrase. For a different hardened account path, supply the public derivation path, for example:
+The table estimates accrued Building XP from each stake's operating state and simulates each stake against the shared allowance. Auto Settle waits on partial, zero or uncertain previews. Before submitting, it rechecks the eligible stake and expected XP, fee and rent. Activity shows confirmed outcomes. The app currently handles the C4 PTR Claim Stake rent path.
 
-```powershell
-& ".\Start Main Wallet.cmd" --path "m/44'/501'/1'/0'"
-```
+Select **Update** to check GitHub for new versions. Pause settlement before installing. The app verifies the installer's SHA-256 digest before launching Windows Setup.
 
-On macOS or Linux, run `node app.mjs --main-wallet --open` in a terminal.
+## Development
 
-**Delegate mode:** Use an existing dedicated C4 PTR wallet with the SAGE **Manage Claim Stake** permission on your profile and enough testnet native currency for fees. This is a profile-wide Claim Stake permission. Launch from the extracted folder with:
-
-```powershell
-.\Start.cmd --signer "C:\path\to\ptr-delegate.json"
-```
-
-The file is a standard 64-byte Solana keypair JSON array. The app reads the key locally. Check your profile and select **Enable Auto Settle** when ready. Use **Pause** to stop new settlements. Auto Settle starts paused on each launch.
-
-The app rechecks the best eligible stake before submitting at most one settlement per loop. A competing in-game action can change the shared allowance between simulation and execution. Actual outcomes appear under **Activity**. Settlement uses prepaid stake rent and a small transaction fee. Check the applicable Star Atlas permissions for unattended gameplay before enabling Auto Settle.
-
-The app targets the current z.ink PTR deployment and supports the Claim Stake rent path in use there. A different deployment or rent catalog can require an app update. Crafting Habs are outside this version.
-
-## Updates
-
-Select **Update** in the top bar to check the latest stable GitHub release. Pause settlement before installing. The app verifies the release checksum, replaces its bundled runtime, and restarts paused when launched with the Windows launcher. Main wallet mode asks for the phrase again in the local terminal. Profile, rules and history stay in the app data directory.
-
-## Source
-
-The portable ZIP includes a self-contained `app.mjs` with the dashboard and updater. For development, run `npm ci`, then `npm start`. Run `npm test` for the settlement rule tests and `npm run build` to rebuild the launcher.
+Use Node.js 22.12 or later. Run `npm ci`, then `npm start` for Electron. Run `npm test` for the unit tests and `npm run build` for the bundled desktop files. The Windows release workflow installs the packaged application and tests key entry, encryption, restoration and removal using a disposable key.

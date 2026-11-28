@@ -1,10 +1,11 @@
-import {readFile} from 'node:fs/promises';
+import {cp,mkdir,readFile,writeFile} from 'node:fs/promises';
 import {build} from 'esbuild';
-const assets={};
-for (const name of ['index.html','app.css','ui.js']) {
-  assets[name]=await readFile(new URL('../ui/'+name,import.meta.url),'utf8');
-}
-await build({
-  entryPoints:['server.mjs'],outfile:'app.mjs',platform:'node',format:'esm',target:'node22',
-  bundle:true,legalComments:'eof',define:{BUNDLED_UI:JSON.stringify(assets)},
-});
+const meta=JSON.parse(await readFile('package.json','utf8'));
+const root='dist/app';
+await mkdir(root,{recursive:true});
+await build({entryPoints:['main.mjs'],outfile:root+'/main.mjs',platform:'node',format:'esm',target:'node24',bundle:true,external:['electron'],legalComments:'eof'});
+await cp('preload.cjs',root+'/preload.cjs');
+await cp('ui',root+'/ui',{recursive:true});
+await cp('THIRD-PARTY-LICENSES.txt',root+'/THIRD-PARTY-LICENSES.txt');
+await writeFile(root+'/package.json',JSON.stringify({name:meta.name,productName:meta.productName,version:meta.version,main:'main.mjs',type:'module'}));
+await build({entryPoints:['scripts/migrate.mjs'],outfile:'dist/app.mjs',platform:'node',format:'esm',target:'node22',bundle:true});

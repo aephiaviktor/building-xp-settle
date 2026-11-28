@@ -105,7 +105,7 @@ function render(next) {
   if (state && state.version!==next.version) { location.reload(); return; }
   state=next;
   const check=state.lastCheck;
-  text('connection','Local app');
+  text('connection','Desktop app');
   get('connection').classList.add('connected');
   text('version',`v${state.version}`);
   get('update-btn').disabled=state.busy || actionPending;
@@ -114,13 +114,13 @@ function render(next) {
   updateField('profile',state.requestedProfile || state.profile);
   updateField('min-xp',state.minXp);
   updateField('interval',state.interval);
-  const status=actionError || state.issue || state.notice;
+  const status=actionError || state.walletIssue || state.issue || state.notice;
   get('status').hidden=!status;
   get('status').dataset.error=Boolean(actionError || state.issue);
   text('status',status);
   get('check').disabled=state.busy || actionPending;
   get('save-settings').disabled=state.busy || actionPending;
-  get('check').textContent=state.requestedProfile?'Checking…':'Check profile';
+  get('check').textContent=state.requestedProfile?'Checking…':'Save & check profile';
   const editingProfile=get('profile').value.trim()!==check?.profile;
   get('monitor').disabled=!check || editingProfile || state.busy || actionPending || state.mode==='preview';
   get('auto').disabled=!check?.signerReady || editingProfile || state.busy || actionPending || state.mode==='auto';
@@ -130,18 +130,19 @@ function render(next) {
     : state.mode==='preview'? `Dry run checks every ${state.interval} seconds.`
     : check?.signerReady?'Wallet verified. Choose dry run or Auto Settle.'
     : check?'Dry run is available. See Settings for the signing wallet.'
-    : 'Check a profile to see which stakes can settle.';
+    : 'Open Settings to add your C4 player profile.';
   text('control-note',control);
-  const owner=state.role==='owner';
-  const walletLabel=owner?'Main wallet':'Delegate';
-  const requirement=owner?'main wallet authority':'Manage Claim Stake permission';
-  text('wallet-status',check?.signerReady?`${walletLabel} verified for this profile.`
-    : state.signerAddress && check?`This wallet lacks ${requirement} on the checked C4 profile. Check the profile and wallet account.`
-    : state.signerAddress?`${walletLabel} loaded. Check your C4 player profile to verify ${requirement}.`
-    : 'Dry runs use your public C4 profile.');
+  const keyLocked=actionPending || state.busy || state.mode!=='paused' || Boolean(state.pending);
+  get('save-key').disabled=keyLocked;
+  get('forget-key').hidden=!state.hasSavedKey;
+  get('forget-key').disabled=keyLocked;
+  text('wallet-status',check?.signerReady?'Wallet verified for this profile.'
+    :state.signerAddress && check?'The saved wallet lacks settlement authority on this profile.'
+    :state.signerAddress?'Key saved. Check your profile to verify settlement authority.'
+    :'A public profile is enough for a dry run.');
   get('wallet-address').hidden=!state.signerAddress;
   text('wallet-address',state.signerAddress ?? '');
-  text('confirm-wallet',state.signerAddress?`${walletLabel}: ${state.signerAddress}`:'');
+  text('confirm-wallet',state.signerAddress ?? '');
   text('xp',format(check?.xp));
   text('level',check?`Building level ${check.level}`:'Career total');
   const sum=field=>check?.rows.reduce((total,r)=>total+BigInt(r[field] ?? 0),0n);
@@ -149,17 +150,18 @@ function render(next) {
   text('rate',format(sum('dailyXp')));
   text('shared',check?.sharedXP==null?'—':decimal.format(Number(check.sharedXP)/1000));
   const count=check?.rows.length;
-  text('table-meta',check?`${short(check.profile)} · ${count} ${count===1?'stake':'stakes'} · Checked ${date.format(check.checkedAt)}`:'Enter a C4 Player Profile to begin');
+  text('table-meta',check?`${short(check.profile)} · ${count} ${count===1?'stake':'stakes'} · Checked ${date.format(check.checkedAt)}`:'Set your C4 player profile in Settings');
   get('table-note').hidden=!count;
   updateRows(check);
   updateHistory(state.history);
 }
 
 async function request(path,body) {
-  const response=await fetch(path,body?{method:'POST',headers:{'Content-Type':'application/json','X-App-Token':state.nonce},body:JSON.stringify(body)}:{cache:'no-store'});
-  const result=await response.json();
-  if (!response.ok) throw new Error(result.error);
-  return result;
+  const method={'/api/state':'state','/api/check':'profile','/api/wallet':'saveKey','/api/wallet/remove':'forgetKey',
+    '/api/settings':'rules','/api/mode':'mode','/api/update/check':'checkUpdate','/api/update/install':'installUpdate'}[path];
+  const result=await window.xp[method](body);
+  if (result.error) throw new Error(result.error);
+  return result.state;
 }
 
 async function refresh() {
@@ -210,8 +212,16 @@ for (const id of ['profile','min-xp','interval']) get(id).addEventListener('inpu
 get('profile-form').addEventListener('submit',event=>{
   event.preventDefault();
   const profile=get('profile').value.trim();
-  void action('/api/check',{profile});
+  void action('/api/check',{profile},['profile']);
 });
+get('wallet-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const field=get('secret-key');
+  const secret=field.value;
+  field.value='';
+  void action('/api/wallet',{secret});
+});
+get('forget-key').addEventListener('click',()=>void action('/api/wallet/remove',{}));
 get('settings-form').addEventListener('submit',event=>{
   event.preventDefault();
   void action('/api/settings',{minXp:get('min-xp').valueAsNumber,interval:get('interval').valueAsNumber},['min-xp','interval']);
@@ -239,7 +249,7 @@ get('update-btn').addEventListener('click',async()=>{
   if (actionError) return updateMessage(actionError);
   if (!state.update.available) return updateMessage('Version '+state.version+' is up to date.');
   if (state.mode!=='paused' || state.pending) return updateMessage('Version '+state.update.version+' is available. Pause settlement and wait for pending transactions, then select Update again.');
-  updateMessage('Install version '+state.update.version+'? The app will restart paused. Main wallet mode will ask for your phrase in the launcher.');
+  updateMessage('Install version '+state.update.version+'? Windows Setup will open. The app starts paused after installation.');
   installButton.hidden=false;
 });
 installButton.addEventListener('click',async()=>{
@@ -247,6 +257,6 @@ installButton.addEventListener('click',async()=>{
   updateMessage('Downloading and verifying the update…');
   await action('/api/update/install',{version:state.update.version});
   if (actionError) return updateMessage(actionError);
-  updateMessage(state.update.managed?'Update installed. Restarting the app…':'Update installed. Restart your launcher to use it.');
+  updateMessage(state.update.managed?'Windows Setup is opening…':'Update installed. Restart your launcher to use it.');
 });
 get('close-update').addEventListener('click',()=>updateDialog.close());

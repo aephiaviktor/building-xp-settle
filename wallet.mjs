@@ -1,48 +1,39 @@
-import {createInterface} from 'node:readline/promises';
-import {Writable} from 'node:stream';
-import {mnemonicToSeedSync,validateMnemonic} from '@scure/bip39';
-import {wordlist} from '@scure/bip39/wordlists/english';
-import {HDKey} from 'micro-key-producer/slip10.js';
-import {createKeyPairSignerFromPrivateKeyBytes} from '@solana/kit';
+import {createKeyPairSignerFromBytes} from '@solana/kit';
 
-export const DEFAULT_PATH = "m/44'/501'/0'/0'";
+const formatError='Enter the Solana secret key as a JSON array of 64 bytes, each from 0 to 255.';
 
-export async function signerFromPhrase(phrase,path=DEFAULT_PATH) {
-  if (!/^m\/44'\/501'(?:\/(?:0|[1-9][0-9]{0,9})'){0,3}$/.test(path)) {
-    throw new Error('Use a hardened Solana account path beginning with m/44\'/501\'.');
-  }
-  const words=phrase.trim().normalize('NFKD').split(/\s+/u).join(' ');
-  if (words.length>512 || !validateMnemonic(words,wordlist)) {
-    throw new Error('Check the spelling and order of the English recovery words.');
-  }
-  const seed=mnemonicToSeedSync(words);
-  const master=HDKey.fromMasterSeed(seed);
-  let child;
+export async function signerFromSecret(value) {
+  let bytes;
+  let raw;
   try {
-    child=master.derive(path);
-    return await createKeyPairSignerFromPrivateKeyBytes(child.privateKey);
-  } finally {
-    seed.fill(0);
-    master.privateKey.fill(0);
-    master.chainCode.fill(0);
-    child?.privateKey.fill(0);
-    child?.chainCode.fill(0);
+    if (typeof value!=='string' || value.length>2048) throw new Error();
+    raw=JSON.parse(value);
+    if (!Array.isArray(raw) || raw.length!==64 || !raw.every(n=>Number.isInteger(n) && n>=0 && n<=255)) throw new Error();
+    bytes=Uint8Array.from(raw);
+  } catch { throw new Error(formatError); }
+  finally { if (Array.isArray(raw)) raw.fill(0); }
+  try { return await createKeyPairSignerFromBytes(bytes); }
+  catch { throw new Error('The private and public halves of the 64-byte secret key do not match.'); }
+  finally { bytes.fill(0); }
+}
+
+async function requireStorage(storage) {
+  if (!await storage.isAsyncEncryptionAvailable() ||
+      (process.platform==='linux' && storage.getSelectedStorageBackend()==='basic_text')) {
+    throw new Error('Protected OS storage is unavailable. Unlock the OS key store and try again.');
   }
 }
 
-export async function promptForWallet(path=DEFAULT_PATH) {
-  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('Open the main wallet launcher in an interactive terminal.');
-  const silent=new Writable({write(_chunk,_encoding,done){done();}});
-  const term=createInterface({input:process.stdin,output:silent,terminal:true,historySize:0});
-  const abort=new AbortController();
-  term.once('SIGINT',()=>abort.abort());
-  term.once('close',()=>abort.abort());
-  try {
-    process.stdout.write(`C4 PTR main wallet · ${path}\nEnter the recovery phrase on this computer (input hidden), then press Enter: `);
-    return await signerFromPhrase(await term.question('',{signal:abort.signal}),path);
-  } finally {
-    term.close();
-    silent.end();
-    process.stdout.write('\n');
-  }
+export async function protectKey(value,storage) {
+  const signer=await signerFromSecret(value);
+  await requireStorage(storage);
+  const ciphertext=await storage.encryptStringAsync(value);
+  return {signer,ciphertext:ciphertext.toString('base64')};
+}
+
+export async function restoreKey(ciphertext,storage) {
+  await requireStorage(storage);
+  const {result,shouldReEncrypt}=await storage.decryptStringAsync(Buffer.from(ciphertext,'base64'));
+  const signer=await signerFromSecret(result);
+  return {signer,ciphertext:shouldReEncrypt?(await storage.encryptStringAsync(result)).toString('base64'):ciphertext};
 }
