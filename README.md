@@ -14,7 +14,7 @@ Main wallets and delegates with the SAGE Manage Claim Stake permission are suppo
 
 ## Settlement and updates
 
-The table estimates accrued Building XP from each stake's operating state and simulates each stake against the shared allowance. Auto Settle packs eligible stakes into one transaction, considering smaller qualifying payouts first. It simulates the batch against the shared budget, removes stakes that fall below the per-stake minimum, and simulates again before signing. Partial payouts qualify and can consume unpaid accrual. Additional batches are checked after confirmation. Activity shows actual payouts when the transaction logs are available. The app currently handles the C4 PTR Claim Stake rent path.
+The table estimates accrued Building XP from each stake's operating state and simulates each stake against the shared allowance. Auto Settle packs eligible stakes into one transaction, considering smaller qualifying payouts first. It simulates the batch against the shared budget, removes stakes that fall below the per-stake minimum, and simulates again before signing. Partial payouts qualify and can consume unpaid accrual. After recording a settlement result, Auto Settle waits the configured check interval before considering another batch. Activity timestamps show when the app recorded each result. Activity shows actual payouts when the transaction logs are available. The app currently handles the C4 PTR Claim Stake rent path.
 
 Select **Update** to check GitHub for new versions. Pause settlement before installing. The app verifies the installer's SHA-256 digest before launching Windows Setup.
 

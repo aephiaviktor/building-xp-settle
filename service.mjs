@@ -5,7 +5,7 @@ import {createChain} from './chain.mjs';
 import {protectKey,restoreKey} from './wallet.mjs';
 import {latest,installAndLaunch} from './update.mjs';
 
-export async function openSettlement(dataDir,VERSION,safeStorage) {
+export async function openSettlement(dataDir,VERSION,safeStorage,chainFactory=createChain) {
   const settingsFile=join(dataDir,'settings.json');
   let update={};
   let restart=false;
@@ -25,7 +25,7 @@ export async function openSettlement(dataDir,VERSION,safeStorage) {
       signer=restored.signer;
     } catch { walletIssue='The saved key could not be unlocked. Unlock OS storage and restart, or replace the key in Settings.'; }
   }
-  let chain=createChain(signer,'profile');
+  let chain=chainFactory(signer,'profile');
   let mode = 'paused';
   let busy = false;
   let requestedProfile = '';
@@ -49,12 +49,18 @@ export async function openSettlement(dataDir,VERSION,safeStorage) {
     return [{at:Date.now(),text,...fields},...saved.history].slice(0,35);
   }
 
+  function scheduledCheckAt() {
+    const lastReceipt=saved.history[0];
+    if (mode!=='auto' || !lastReceipt) return nextCheck;
+    return Math.max(nextCheck,lastReceipt.at+saved.interval*1000);
+  }
+
   function snapshot() {
     return {
       version:VERSION, update, walletIssue, hasSavedKey:Boolean(saved.encryptedKey), mode,busy,notice,issue,requestedProfile,lastCheck,
       profile:saved.profile,minXp:saved.minXp,interval:saved.interval,
       history:saved.history,pending:saved.pending,signerAddress:signer?.address ?? null,
-      nextCheck:mode === 'paused' ? null : nextCheck,
+      nextCheck:mode === 'paused' ? null : scheduledCheckAt(),
     };
   }
 
@@ -114,7 +120,6 @@ export async function openSettlement(dataDir,VERSION,safeStorage) {
       await save({...saved,pending:null,history:activity(text,{...pending,credits:result.credits,kind:result.kind})});
       notice='';
       issue=result.kind === 'confirmed' ? '' : text;
-      nextCheck=0;
     } catch {
       issue='Confirmation is temporarily unavailable. Further settlement waits for the pending transaction.';
     } finally {
@@ -161,7 +166,7 @@ export async function openSettlement(dataDir,VERSION,safeStorage) {
         const next=path==='/api/wallet' ? await protectKey(body.secret,safeStorage) : {signer:null,ciphertext:null};
         await save({...saved,encryptedKey:next.ciphertext});
         signer=next.signer;
-        chain=createChain(signer,'profile');
+        chain=chainFactory(signer,'profile');
         walletIssue='';
         lastCheck=null;
       } finally { busy=false; }
@@ -215,7 +220,7 @@ export async function openSettlement(dataDir,VERSION,safeStorage) {
     if (saved.pending && !busy && now>=receiptCheck) {
       receiptCheck=now+5_000;
       void checkReceipt();
-    } else if (!busy && !saved.pending && mode!=='paused' && now>=nextCheck) {
+    } else if (!busy && !saved.pending && mode!=='paused' && now>=scheduledCheckAt()) {
       void runCheck(saved.profile,mode==='auto');
     }
   },1000).unref();
