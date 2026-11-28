@@ -1,0 +1,32 @@
+name: Publish Building XP Settle
+on:
+  push:
+    branches: [main]
+    paths: [package.json]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: publish-building-xp
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: python3 scripts/package.py
+      - name: Publish portable app and updater asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          title=$(git log -1 --format=%s)
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$title" --generate-notes app.mjs dist/*.zip

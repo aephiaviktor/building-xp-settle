@@ -1,0 +1,6 @@
+node_modules/
+.xp-update-*/
+dist/
+*.zip
+.env*
+settings.json

@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Building XP Settle</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/ui.js" defer></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">XP</div>
+        <div><h1>Building XP Settle</h1><div class="network">C4 PTR · ZINK TESTNET</div></div>
+      </div>
+      <nav aria-label="Sections">
+        <button class="nav-btn" type="button" data-view="dashboard" aria-current="page"><span class="nav-icon">XP</span>Claim Stakes</button>
+        <button class="nav-btn" type="button" data-view="activity"><span class="nav-icon">TX</span>Activity</button>
+        <button class="nav-btn" type="button" data-view="settings"><span class="nav-icon">ST</span>Settings</button>
+      </nav>
+      <div class="sidebar-footer">
+        <span class="connection" id="connection">Connecting…</span>
+        <span id="version"></span>
+      </div>
+    </aside>
+    <main>
+      <header class="topbar">
+        <h2 id="heading">Claim Stakes</h2>
+        <div class="actions"><button type="button" id="update-btn">Update</button><span class="mode" id="mode">PAUSED</span></div>
+      </header>
+      <div class="content">
+        <div class="status" id="status" role="status" hidden></div>
+        <section id="dashboard" class="view" aria-label="Claim Stakes">
+          <form id="profile-form" class="panel profile-panel">
+            <div class="field">
+              <label for="profile">C4 Player Profile</label>
+              <input id="profile" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="44" required placeholder="Enter C4 Player Profile address">
+            </div>
+            <button class="primary" id="check" type="submit">Check profile</button>
+          </form>
+          <div class="metrics" aria-label="Building XP summary">
+            <section class="metric"><div>Building XP</div><strong id="xp">—</strong><small id="level">Career total</small></section>
+            <section class="metric"><div>Estimated unsettled XP</div><strong id="unsettled">—</strong><small>Active Claim Stakes</small></section>
+            <section class="metric"><div>Earning per day</div><strong id="rate">—</strong><small>At current paid operating rate</small></section>
+            <section class="metric"><div>Shared XP balance</div><strong id="shared">—</strong><small>As last recorded on-chain</small></section>
+          </div>
+          <section class="panel controls" aria-label="Monitoring and settlement">
+            <div><h3>Settlement</h3><p id="control-note">Check a profile to see which stakes can settle.</p></div>
+            <div class="actions">
+              <button id="monitor" type="button" disabled>Start dry run</button>
+              <button id="auto" type="button" disabled>Enable Auto Settle</button>
+              <button id="pause" type="button" disabled>Pause</button>
+            </div>
+          </section>
+          <section class="panel table-panel" aria-labelledby="stake-heading">
+            <div class="panel-heading">
+              <h3 id="stake-heading">Settlement preview</h3>
+              <span id="table-meta">Enter a C4 Player Profile to begin</span>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th scope="col">Claim Stake</th><th scope="col">System</th><th scope="col" class="num">Accrued XP est.</th><th scope="col" class="num">XP if settled</th><th scope="col">Status</th></tr></thead>
+                <tbody id="stakes"><tr><td colspan="5" class="empty">No profile checked.</td></tr></tbody>
+              </table>
+            </div>
+            <div class="table-note" id="table-note" hidden>Each stake is simulated independently against the same shared XP budget.</div>
+          </section>
+        </section>
+        <section id="activity" class="view" aria-label="Activity" hidden>
+          <section class="panel table-panel">
+            <div class="panel-heading"><h3>Settlement transactions</h3></div>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th scope="col">Time</th><th scope="col">Claim Stake</th><th scope="col">Result</th><th scope="col">Transaction</th></tr></thead>
+                <tbody id="history"><tr><td colspan="4" class="empty">No settlement transactions yet.</td></tr></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+        <section id="settings" class="view" aria-label="Settings" hidden>
+          <form class="panel settings" id="settings-form">
+            <div><h3>Settlement rules</h3><p>Auto Settle requires a full preview and at least the minimum credit. It checks again before sending.</p></div>
+            <div class="setting-fields">
+              <div class="field"><label for="min-xp">Minimum XP per settlement</label><input id="min-xp" type="number" min="1" max="100000000" required></div>
+              <div class="field"><label for="interval">Check interval (seconds)</label><input id="interval" type="number" min="15" max="86400" required></div>
+            </div>
+            <button class="primary" type="submit" id="save-settings">Save settings</button>
+          </form>
+          <section class="panel settings">
+            <div><h3>Signing wallet</h3><p id="wallet-status">Dry runs use your public C4 profile.</p></div>
+            <div id="wallet-address" class="mono" hidden></div>
+            <p>For main wallet signing, open Start Main Wallet.cmd and enter your phrase in the local terminal. Close the launcher to end the signing session.</p>
+          </section>
+        </section>
+      </div>
+    </main>
+  </div>
+  <dialog id="update-dialog">
+    <h3>App update</h3>
+    <p id="update-status" role="status"></p>
+    <div class="actions">
+      <button type="button" id="close-update">Close</button>
+      <button class="primary" type="button" id="install-update" hidden>Install update</button>
+    </div>
+  </dialog>
+  <dialog id="confirm-auto">
+    <h3>Enable Auto Settle</h3>
+    <p>The app will submit eligible Claim Stake settlements using the wallet shown below. Each settlement can use shared XP budget, prepaid stake rent, and a network fee.</p>
+    <p id="confirm-wallet" class="mono"></p>
+    <div class="actions">
+      <button type="button" id="cancel-auto">Cancel</button>
+      <button class="primary" type="button" id="confirm-button">Enable</button>
+    </div>
+  </dialog>
+</body>
+</html>
