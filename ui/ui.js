@@ -120,9 +120,8 @@ function render(next) {
   updateField('min-xp',state.minXp);
   updateField('interval',state.interval);
   const status=actionError || state.walletIssue || state.issue || state.notice;
-  get('status').hidden=!status;
-  get('status').dataset.error=Boolean(actionError || state.issue);
-  text('status',status);
+  get('status').dataset.error=Boolean(actionError || state.walletIssue || state.issue);
+  text('status',status || '');
   get('check').disabled=state.busy || actionPending;
   get('save-settings').disabled=state.busy || actionPending;
   get('check').textContent=state.requestedProfile?'Checking…':'Save & check profile';
@@ -180,7 +179,7 @@ async function refresh() {
     get('connection').classList.remove('connected');
     if (!state) {
       text('status','The local app could not be reached.');
-      get('status').hidden=false;
+      get('status').dataset.error=true;
     }
   }
 }

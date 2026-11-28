@@ -97,7 +97,7 @@ nav { display: grid; gap: 8px; }
 .connection::before { display: inline-block; content: ''; height: 7px; width: 7px; margin-right: 7px; border-radius: 50%; background: #58727c; vertical-align: 1px; }
 .connection.connected::before { background: var(--accent); }
 main { min-width: 0; }
-.topbar { min-height: 67px; padding: 10px 25px; display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid var(--border); background: #081820; }
+.topbar { position: sticky; top: 0; z-index: 1; min-height: 67px; padding: 10px 25px; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 14px; border-bottom: 1px solid var(--border); background: #081820; }
 .mode { padding: 4px 9px; border-radius: 6px; border: 1px solid var(--border); color: var(--muted); font-size: 11px; font-weight: 750; letter-spacing: .07em; }
 .mode[data-mode="preview"], .mode[data-mode="auto"] { color: var(--accent); border-color: #317e7b; background: #12343b; }
 .content { padding: 20px 25px 32px; max-width: 1500px; margin: 0 auto; }
@@ -132,8 +132,8 @@ tbody tr:hover { background: #0f2330; }
 .status-hold { color: var(--amber); }
 .empty { color: var(--muted); padding: 21px 15px; }
 .table-note { padding: 10px 15px; border-top: 1px solid var(--border); }
-.status { margin-bottom: 14px; padding: 10px 13px; border: 1px solid var(--border); border-radius: 8px; background: #102a36; }
-.status[data-error="true"] { color: var(--red); border-color: #693d45; background: #271c25; }
+.status { height: 36px; overflow: auto; overflow-wrap: anywhere; align-content: safe center; color: var(--muted); font-size: 13px; line-height: 18px; }
+.status[data-error="true"] { color: var(--red); }
 .settings { display: grid; gap: 15px; padding: 16px; }
 .settings button { justify-self: start; }
 .setting-fields { display: grid; grid-template-columns: repeat(2,minmax(0,220px)); gap: 14px; }
@@ -159,6 +159,8 @@ dialog .actions { justify-content: end; margin-top: 18px; }
   .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }
 @media (max-width: 480px) {
+  .topbar { grid-template-columns: 1fr auto; gap: 4px 8px; }
+  .topbar .status { grid-column: 1 / -1; grid-row: 2; }
   .content { padding: 12px; }
   .profile-panel { align-items: stretch; flex-direction: column; }
   td, th { padding-inline: 10px; }

@@ -21,6 +21,25 @@ let desktop;
 try {
   desktop=await launch();
   let page=await desktop.firstWindow();
+  await page.waitForSelector('#connection.connected');
+  const positions=await page.evaluate(()=>{
+    const original=state;
+    const dashboardTops=()=>['.metrics','.controls','.table-panel'].map(selector=>
+      document.querySelector(selector).getBoundingClientRect().top);
+    try {
+      const before=dashboardTops();
+      render({...original,notice:'Checking Claim Stakes…',busy:true});
+      const checking=dashboardTops();
+      const message=document.querySelector('.topbar [role=status]').innerText;
+      render({...original,notice:'',busy:false});
+      return {before,checking,after:dashboardTops(),message};
+    } finally {
+      render(original);
+    }
+  });
+  assert.equal(positions.message,'Checking Claim Stakes…');
+  assert.deepEqual(positions.checking,positions.before);
+  assert.deepEqual(positions.after,positions.before);
   await page.locator('[data-view=settings]').click();
   await page.locator('#secret-key').fill(secret);
   await page.locator('#save-key').click();
