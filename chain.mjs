@@ -16,7 +16,8 @@ import {
 
 export const RPC_URL = 'https://testnet-rpc.z.ink';
 const GAME = address('EKEj47SzaCjPM3m4T4vRXrrsVtkEmiNgPMMFye3AkXj4');
-const PTR_REFERENCE_RELEASE = Buffer.from('0ee605b6b22a4c27623b2a984649cfeb83384fce78f0b1fe0a19ff1ad25fbcce', 'hex');
+// Source release in the sealed reference accounts accepted by the current z.ink PTR program.
+const PTR_REFERENCE_RELEASE = Buffer.from('7587ebd8e265b1702b16b97d1216c8d86cca658f470252bd62073acbbd85b368', 'hex');
 const CLOCK = address('SysvarC1ock11111111111111111111111111111111');
 const COMPUTE_BUDGET = address('ComputeBudget111111111111111111111111111111');
 const ACCOUNT_CONFIG = {encoding:'base64',commitment:'confirmed'};
