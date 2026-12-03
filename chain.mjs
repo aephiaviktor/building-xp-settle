@@ -16,8 +16,8 @@ import {
 
 export const RPC_URL = 'https://testnet-rpc.z.ink';
 const GAME = address('EKEj47SzaCjPM3m4T4vRXrrsVtkEmiNgPMMFye3AkXj4');
-// Source release in the sealed reference accounts accepted by the current z.ink PTR program.
-const PTR_REFERENCE_RELEASE = Buffer.from('7587ebd8e265b1702b16b97d1216c8d86cca658f470252bd62073acbbd85b368', 'hex');
+// Fast path for a cold start. A rejected release is rediscovered on-chain.
+const PTR_REFERENCE_RELEASE = Buffer.from('fd99301aabd12145883ff2842b16a375fb39265a773fec4684ee796c1ba03377', 'hex');
 const CLOCK = address('SysvarC1ock11111111111111111111111111111111');
 const COMPUTE_BUDGET = address('ComputeBudget111111111111111111111111111111');
 const ACCOUNT_CONFIG = {encoding:'base64',commitment:'confirmed'};
@@ -45,6 +45,26 @@ function readOwned(account, program, decoder, label) {
 
 const pda = async (...seeds) => (await getProgramDerivedAddress({programAddress:SAGE_PROGRAM_ADDRESS,seeds}))[0];
 const addressBytes = value => encodeAddress.encode(value);
+const referenceAddresses = release => Promise.all(Array.from({length:6},(_,kind) =>
+  pda('selected-reference',release,Uint8Array.of(kind))));
+
+export async function previewWithReferences(preferred,discover,simulate) {
+  const mismatch='Status mismatch - selected_reference_required';
+  try {
+    return {result:await simulate(preferred),references:preferred};
+  } catch (error) {
+    if (error.message!==mismatch) throw error;
+  }
+  for (const references of await discover()) {
+    if (references[0]===preferred[0]) continue;
+    try {
+      return {result:await simulate(references),references};
+    } catch (error) {
+      if (error.message!==mismatch) throw error;
+    }
+  }
+  throw new Error('PTR rejected all available settlement references. The next check will look again.');
+}
 
 export function expectedXp({work,through,nanoSixthsPerSecond}, now) {
   if (through <= 0n || now < through) return null;
@@ -149,8 +169,30 @@ export function createChain(signer, role='delegate') {
     pda('CurrencyConfig',addressBytes(GAME)),
     pda('XpBudgetConfig',addressBytes(GAME)),
     pda('RentPtrCatalog',addressBytes(GAME)),
-    Promise.all(Array.from({length:6},(_,kind) => pda('selected-reference',PTR_REFERENCE_RELEASE,new Uint8Array([kind])))),
+    referenceAddresses(PTR_REFERENCE_RELEASE),
   ]);
+
+  let verifiedReferences;
+  async function discoverReferences(slot) {
+    // SAGE reference header: magic, 32-byte source release, kind, sealed flag.
+    const magic=Buffer.from('SAGEREF1');
+    const accounts=await rpc.getProgramAccounts(SAGE_PROGRAM_ADDRESS,{
+      ...ACCOUNT_CONFIG,minContextSlot:slot,dataSlice:{offset:0n,length:42n},
+      filters:[
+        {memcmp:{offset:0n,encoding:'base58',bytes:encode58.decode(magic)}},
+        {memcmp:{offset:40n,encoding:'base58',bytes:encode58.decode(Uint8Array.of(0,1))}},
+      ],
+    }).send();
+    const candidates=[];
+    for (const {pubkey,account} of accounts) {
+      const header=bytes(account);
+      if (account.owner!==SAGE_PROGRAM_ADDRESS || account.executable || header.length!==42 ||
+          !header.subarray(0,8).equals(magic) || header[40]!==0 || header[41]!==1) continue;
+      const references=await referenceAddresses(header.subarray(8,40));
+      if (references[0]===pubkey) candidates.push(references);
+    }
+    return candidates;
+  }
 
   async function getContext(input, minContextSlot) {
     const profileAddress = address(input);
@@ -265,6 +307,8 @@ export function createChain(signer, role='delegate') {
       estimate:stake.state.__kind === 'Active' ? expectedXp(stake.operationalXp,context.now) : null,
       credit:null, rent:null, status:stake.state.__kind === 'Active' ? 'Awaiting preview' : stake.state.__kind,
     })).sort((a,b)=>a.location.localeCompare(b.location) || a.id.localeCompare(b.id));
+    let discovery;
+    const discover=()=>discovery ??= discoverReferences(context.slot);
     let next = 0;
     await Promise.all(Array.from({length:Math.min(rows.length,3)},async () => {
       while (next < rows.length) {
@@ -279,7 +323,9 @@ export function createChain(signer, role='delegate') {
           continue;
         }
         try {
-          const result=await preview(context,row,key,BigInt(minXp));
+          const {result,references}=await previewWithReferences(verifiedReferences ?? context.references,discover,
+            candidate=>preview({...context,references:candidate},row,key,BigInt(minXp)));
+          verifiedReferences=references;
           Object.assign(row,{instruction:result.instruction,estimate:result.estimate,credit:result.credit,rent:result.rent,status:result.status});
         } catch (error) {
           row.status='Preview unavailable';
